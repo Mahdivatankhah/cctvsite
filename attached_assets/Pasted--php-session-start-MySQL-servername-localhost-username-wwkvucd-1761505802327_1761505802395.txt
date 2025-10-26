@@ -1,0 +1,559 @@
+<?php
+session_start();
+// اتصال به دیتابیس MySQL
+$servername = "localhost";
+$username = "wwkvucdi_nazerr";
+$password = "F+80Aqx}4i,3Kx+o";
+$dbname = "wwkvucdi_nazerr";
+$conn = new mysqli($servername, $username, $password, $dbname);
+// بررسی اتصال
+if ($conn->connect_error) {
+    die("اتصال ناموفق: " . $conn->connect_error);
+}
+// تابع بررسی ورودی‌های مخرب
+function isMaliciousInput($input) {
+    $patterns = [
+        '/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/i',
+        '/(SELECT|INSERT|UPDATE|DELETE|DROP|UNION|ALTER|TRUNCATE)\s/i',
+        '/(\bEXEC\b|\bEXECUTE\b|\bDECLARE\b|\bCREATE\b|\bGRANT\b)/i',
+        '/[\'";]{2,}/',
+        '/(\%27|\%22|\%3B)/i',
+    ];
+    foreach ($patterns as $pattern) {
+        if (preg_match($pattern, $input)) {
+            return true;
+        }
+    }
+    return false;
+}
+// ساخت خودکار جدول‌ها (بدون درج داده پیش‌فرض)
+$tables = [
+    'portfolio_categories' => "CREATE TABLE IF NOT EXISTS portfolio_categories (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        description TEXT NOT NULL,
+        image VARCHAR(255) NOT NULL
+    )",
+    'manager' => "CREATE TABLE IF NOT EXISTS manager (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        description TEXT NOT NULL,
+        image VARCHAR(255) NOT NULL
+    )",
+    'employees' => "CREATE TABLE IF NOT EXISTS employees (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        description TEXT NOT NULL,
+        image VARCHAR(255) NOT NULL
+    )"
+];
+foreach ($tables as $table => $sql) {
+    if ($conn->query($sql) !== TRUE) {
+        echo "خطا در ساخت جدول $table: " . $conn->error;
+    }
+}
+// لود داده‌ها
+$portfolio_categories = $conn->query("SELECT * FROM portfolio_categories LIMIT 3")->fetch_all(MYSQLI_ASSOC);
+$manager = $conn->query("SELECT * FROM manager WHERE id = 1")->fetch_assoc();
+$employees = $conn->query("SELECT * FROM employees LIMIT 3")->fetch_all(MYSQLI_ASSOC);
+?>
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>فروشگاه cctv.roozdar</title>
+    <meta name="description" content="فروشگاه تخصصی تجهیزات شبکه و دوربین مداربسته" />
+    <meta name="keywords" content="دوربین مداربسته, تجهیزات شبکه, فروشگاه آنلاین, cctv, شبکه" />
+    <meta name="author" content="cctv.roozdar" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet" />
+    <style>
+        @import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazir-font@v30.1.0/dist/font-face.css');
+        body {
+            background-color: #FFFFFF;
+            font-family: 'Vazir', Tahoma, sans-serif;
+            color: #d0d7de;
+            margin: 0;
+            padding-top: 60px;
+        }
+        #background-slider {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            z-index: -1;
+            overflow: hidden;
+        }
+        #background-slider img {
+            position: absolute;
+            width: 100%;
+            height: 100vh;
+            object-fit: cover;
+            opacity: 0;
+            transition: opacity 1.5s ease-in-out;
+            filter: brightness(0.6) contrast(1.1);
+        }
+        #background-slider img.active {
+            opacity: 1;
+        }
+        .navbar {
+            background-color: #1e293b;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+            position: fixed;
+            top: 0;
+            width: 100%;
+            z-index: 1100;
+            padding: 10px 15px;
+            font-weight: 600;
+        }
+        .navbar-brand,
+        .nav-link {
+            color: #a8dadc !important;
+            transition: color 0.3s;
+        }
+        .nav-link:hover,
+        .nav-link:focus {
+            color: #008080 !important;
+            text-decoration: underline;
+        }
+        .navbar-toggler {
+            border: none;
+        }
+        .navbar-toggler-icon {
+            filter: invert(1);
+        }
+        .hero {
+            text-align: center;
+            padding: 60px 20px 40px;
+            color: #a8dadc;
+        }
+        .hero h1 {
+            font-size: 2.2rem;
+            font-weight: 800;
+            margin-bottom: 15px;
+            color: #ffffff;
+            text-shadow: 0 2px 4px #008080;
+            animation: fadeInUp 1s ease-in-out forwards;
+        }
+        .hero p {
+            font-size: 1rem;
+            font-weight: 400;
+            color: #cbd5e1;
+        }
+        #portfolio {
+            background-color: #008080;
+            padding: 30px 15px;
+            color: #ffffff;
+            max-width: 1200px;
+            margin: 40px auto;
+            border-radius: 12px;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.7);
+        }
+        .portfolio-title {
+            font-size: 1.8rem;
+            margin-bottom: 20px;
+            color: #ffffff;
+            border-bottom: 2px solid #00b3b3;
+            padding-bottom: 5px;
+            text-align: center;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+        .portfolio-card {
+            background-color: #008080;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.8);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            perspective: 1000px;
+        }
+        .portfolio-card:hover {
+            transform: translateZ(20px) translateY(-6px);
+            box-shadow: 0 8px 20px #00b3b3;
+        }
+        .portfolio-card img {
+            border-radius: 10px 10px 0 0;
+            max-height: 140px;
+            object-fit: cover;
+            width: 100%;
+            transition: transform 0.3s ease, max-height 0.3s ease;
+        }
+        .portfolio-card:hover img {
+            transform: translateY(-20px);
+            max-height: none;
+            height: auto;
+        }
+        .portfolio-card-body {
+            padding: 15px;
+            transition: transform 0.3s ease;
+            color: #ffffff;
+            font-size: 1rem;
+            line-height: 1.6;
+        }
+        .portfolio-card:hover .portfolio-card-body {
+            transform: translateY(20px);
+        }
+        .portfolio-title {
+            font-weight: 700;
+            font-size: 1.1rem;
+            margin-bottom: 8px;
+            color: #ffffff;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+        }
+        .portfolio-card-body p {
+            font-size: 0.95rem;
+            color: #e0f7fa;
+            margin-bottom: 0;
+        }
+        #employees {
+            background-color: #008080;
+            padding: 30px 15px;
+            color: #ffffff;
+            max-width: 1200px;
+            margin: 40px auto;
+            border-radius: 12px;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.7);
+        }
+        #employees h2 {
+            color: #ffffff;
+            font-weight: 800;
+            margin-bottom: 20px;
+            text-align: center;
+            border-bottom: 2px solid #00b3b3;
+            padding-bottom: 8px;
+            font-size: 1.8rem;
+            letter-spacing: 0.5px;
+        }
+        .employee-card {
+            background-color: #008080;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.8);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            perspective: 1000px;
+        }
+        .employee-card:hover {
+            transform: translateZ(20px) translateY(-6px);
+            box-shadow: 0 8px 20px #00b3b3;
+        }
+        .employee-card img {
+            border-radius: 10px 10px 0 0;
+            max-height: 140px;
+            object-fit: cover;
+            width: 100%;
+            transition: transform 0.3s ease, max-height 0.3s ease;
+        }
+        .employee-card:hover img {
+            transform: translateY(-20px);
+            max-height: none;
+            height: auto;
+        }
+        .employee-card-body {
+            padding: 15px;
+            transition: transform 0.3s ease;
+            color: #ffffff;
+            font-size: 1rem;
+            line-height: 1.6;
+        }
+        .employee-card:hover .employee-card-body {
+            transform: translateY(20px);
+        }
+        .employee-title {
+            font-weight: 700;
+            font-size: 1.1rem;
+            margin-bottom: 8px;
+            color: #ffffff;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+        }
+        .employee-card-body p {
+            font-size: 0.95rem;
+            color: #e0f7fa;
+            margin-bottom: 0;
+        }
+        #manager {
+            padding: 30px 15px;
+            max-width: 900px;
+            margin: 40px auto;
+            text-align: center;
+            color: #a8dadc;
+            position: relative;
+            overflow: hidden;
+        }
+        #manager img {
+            width: 120px;
+            height: 120px;
+            object-fit: cover;
+            border-radius: 50%;
+            box-shadow: 0 0 12px #008080;
+            margin-bottom: 10px;
+            transition: transform 0.3s ease;
+        }
+        #manager:hover img {
+            transform: translateY(-20px);
+        }
+        #manager:hover .manager-content {
+            transform: translateY(20px);
+        }
+        .manager-content {
+            transition: transform 0.3s ease;
+        }
+        #manager h2 {
+            font-weight: 700;
+            font-size: 1.5rem;
+            margin-bottom: 8px;
+            color: #008080;
+        }
+        #manager p {
+            font-size: 0.9rem;
+            color: #c2f0e6;
+            margin-bottom: 15px;
+        }
+        .btn-primary {
+            background-color: #008080;
+            border: none;
+            font-weight: 700;
+            transition: background-color 0.3s;
+        }
+        .btn-primary:hover {
+            background-color: #006666;
+        }
+        .btn-outline-info {
+            border-color: #008080;
+            color: #008080;
+            font-weight: 600;
+        }
+        .btn-outline-info:hover {
+            background-color: #008080;
+            color: #ffffff;
+        }
+        footer.footer {
+            background-color: #1e293b;
+            color: #a8dadc;
+            text-align: center;
+            padding: 15px;
+            font-size: 0.8rem;
+            border-top: 1px solid #008080;
+            margin-top: 60px;
+        }
+        footer.footer p {
+            margin: 5px 0;
+        }
+        .call-btn {
+            position: fixed;
+            bottom: 15px;
+            right: 15px;
+            background-color: #ef476f;
+            color: white;
+            border-radius: 40px;
+            padding: 10px 18px;
+            text-decoration: none;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+            z-index: 1100;
+            font-weight: 700;
+            font-size: 1rem;
+            transition: background-color 0.3s;
+        }
+        .call-btn:hover {
+            background-color: #d72e55;
+        }
+        .fade-in {
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeInUp 1s forwards;
+        }
+        @keyframes fadeInUp {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .modal-content {
+            background-color: #1e293b;
+            color: #a8dadc;
+            border-radius: 10px;
+            border: none;
+        }
+        .modal-header {
+            border-bottom: 1px solid #008080;
+        }
+        .modal-title {
+            font-weight: 700;
+            color: #008080;
+        }
+        .modal-body {
+            font-size: 1rem;
+            text-align: center;
+        }
+        .modal-footer {
+            border-top: 1px solid #008080;
+        }
+        .btn-close {
+            filter: invert(1);
+        }
+        .placeholder-text {
+            text-align: center;
+            color: #ef476f;
+            font-size: 1.2rem;
+            margin: 20px 0;
+        }
+        @media (max-width: 767px) {
+            .hero h1 {
+                font-size: 1.7rem;
+            }
+            .hero p {
+                font-size: 0.9rem;
+            }
+            .portfolio-card img,
+            .employee-card img,
+            #manager img {
+                max-height: 120px;
+                transition: transform 0.3s ease, opacity 0.3s ease, max-height 0.3s ease;
+            }
+            .portfolio-card:active img,
+            .employee-card:active img,
+            #manager:active img {
+                transform: translateY(-20px);
+                max-height: none;
+                height: auto;
+                opacity: 0.9;
+                box-shadow: 0 0 15px rgba(0, 128, 128, 0.7);
+            }
+            .portfolio-card-body,
+            .employee-card-body,
+            .manager-content {
+                transform: translateY(0) !important;
+            }
+            .portfolio-title,
+            .employee-title {
+                font-size: 0.9rem;
+            }
+            #manager img {
+                width: 100px;
+                height: 100px;
+            }
+            #manager h2 {
+                font-size: 1.2rem;
+            }
+            #manager p {
+                font-size: 0.8rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="background-slider">
+        <?php if (count($portfolio_categories) > 0): ?>
+            <?php foreach ($portfolio_categories as $index => $category): ?>
+                <img src="<?php echo htmlspecialchars($category['image']); ?>" alt="<?php echo htmlspecialchars($category['name']); ?>" class="<?php echo $index === 0 ? 'active' : ''; ?>" />
+            <?php endforeach; ?>
+        <?php else: ?>
+            <img src="https://via.placeholder.com/1920x1080?text=بدون+تصویر" alt="تصویر پیش‌فرض" class="active" />
+        <?php endif; ?>
+    </div>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container">
+            <a class="navbar-brand fw-bold fs-4" href="#">cctv.roozdar</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
+                aria-controls="navbarNav" aria-expanded="false" aria-label="تغییر ناوبری">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto align-items-center">
+                    <li class="nav-item"><a class="nav-link" href="store.php">فروشگاه</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#support">پشتیبانی</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#manager">معرفی شرکت </a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+    <section class="hero fade-in">
+        <h1>تجهیزات مداربسته و شبکه تخصصی</h1>
+        <p>به فروشگاه آنلاین cctv.roozdar خوش آمدید</p>
+    </section>
+    <section id="portfolio" class="fade-in" aria-label="نمونه‌کارها">
+        <h2 class="portfolio-title">نمونه‌کارها</h2>
+        <?php if (count($portfolio_categories) > 0): ?>
+            <div class="row g-3">
+                <?php foreach ($portfolio_categories as $category): ?>
+                    <div class="col-12 col-md-4">
+                        <div class="portfolio-card shadow-sm">
+                            <img src="<?php echo htmlspecialchars($category['image']); ?>" alt="<?php echo htmlspecialchars($category['name']); ?>" />
+                            <div class="portfolio-card-body">
+                                <h3 class="portfolio-title"><?php echo htmlspecialchars($category['name']); ?></h3>
+                                <p><?php echo htmlspecialchars($category['description']); ?></p>
+                            </div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="text-center mt-3">
+                <a href="portfolio.php" class="btn btn-outline-info">مشاهده همه نمونه‌کارها</a>
+            </div>
+        <?php else: ?>
+            <p class="placeholder-text">هیچ نمونه‌کاری ثبت نشده است. لطفاً از پنل ادمین نمونه‌کار اضافه کنید.</p>
+        <?php endif; ?>
+    </section>
+    <section id="employees" class="fade-in" aria-label="کارمندان">
+        <h2>کارمندان ما</h2>
+        <?php if (count($employees) > 0): ?>
+            <div class="row g-3">
+                <?php foreach ($employees as $employee): ?>
+                    <div class="col-12 col-md-4">
+                        <div class="employee-card shadow-sm">
+                            <img src="<?php echo htmlspecialchars($employee['image']); ?>" alt="<?php echo htmlspecialchars($employee['name']); ?>" />
+                            <div class="employee-card-body">
+                                <h3 class="employee-title"><?php echo htmlspecialchars($employee['name']); ?></h3>
+                                <p><?php echo htmlspecialchars($employee['description']); ?></p>
+                            </div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="text-center mt-3">
+                <a href="employees.php" class="btn btn-outline-info">مشاهده همه کارمندان</a>
+            </div>
+        <?php else: ?>
+            <p class="placeholder-text">هیچ کارمندی ثبت نشده است. لطفاً از پنل ادمین کارمند اضافه کنید.</p>
+        <?php endif; ?>
+    </section>
+    <section id="manager" class="fade-in" aria-label="مدیر فنی">
+        <?php if ($manager): ?>
+            <img src="<?php echo htmlspecialchars($manager['image']); ?>" alt="<?php echo htmlspecialchars($manager['name']); ?>" />
+            <div class="manager-content">
+                <h2><?php echo htmlspecialchars($manager['name']); ?></h2>
+                <p><?php echo htmlspecialchars($manager['description']); ?></p>
+                <a href="manager-details.php" class="btn btn-primary mt-2">معرفی بیشتر مدیر فنی</a>
+            </div>
+        <?php else: ?>
+            <p class="placeholder-text">اطلاعات مدیر فنی ثبت نشده است. لطفاً از پنل ادمین اطلاعات مدیر را وارد کنید.</p>
+        <?php endif; ?>
+    </section>
+    <section id="support" class="fade-in text-center my-4" aria-label="پشتیبانی">
+        <h2 style="color:#008080; margin-bottom: 15px;">پشتیبانی آنلاین</h2>
+        <p>برای هرگونه سوال یا مشاوره، با ما تماس بگیرید.</p>
+        <a href="tel:+989123456789" class="btn btn-outline-info btn-lg mt-2">تماس با ما <i class="bi bi-telephone"></i></a>
+    </section>
+    <footer class="footer">
+        <p>© ۱۴۰۴ cctv.roozdar - همه حقوق محفوظ است.</p>
+    </footer>
+    <a href="tel:+989123456789" class="call-btn" aria-label="تماس فوری">تماس</a>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // اسلایدر پس‌زمینه
+        const bgImages = document.querySelectorAll('#background-slider img');
+        if (bgImages.length > 0) {
+            let currentBg = 0;
+            setInterval(() => {
+                bgImages[currentBg].classList.remove('active');
+                currentBg = (currentBg + 1) % bgImages.length;
+                bgImages[currentBg].classList.add('active');
+            }, 7000);
+        }
+    </script>
+</body>
+</html>
+<?php $conn->close(); ?>
